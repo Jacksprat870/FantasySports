@@ -1,0 +1,122 @@
+import { Check, Plus } from "lucide-react";
+
+import { Button } from "@/components/ui/button";
+import {
+  Drawer,
+  DrawerContent,
+  DrawerDescription,
+  DrawerHeader,
+  DrawerTitle,
+} from "@/components/ui/drawer";
+import { useLeague } from "@/lib/league-context";
+import { LINEUP_SIZE, periodLabel, playerFP, statLineFor } from "@/lib/league-state";
+import { formatFP } from "@/lib/scoring";
+import { cn } from "@/lib/utils";
+import { PlayerAvatar, positionLabel } from "./player-bits";
+import { ScoreBreakdown } from "./score-breakdown";
+
+export function PlayerDrawer({
+  playerId,
+  onClose,
+}: {
+  playerId: string | null;
+  onClose: () => void;
+}) {
+  const { state, dispatch, snapshot, playerById, teamById } = useLeague();
+  const player = playerId ? playerById.get(playerId) : undefined;
+  const period = state.period;
+
+  return (
+    <Drawer open={!!player} onOpenChange={(o) => !o && onClose()} shouldScaleBackground={false}>
+      <DrawerContent className="mx-auto max-h-[92vh] max-w-md">
+        {player && (
+          <div className="overflow-y-auto px-4 pb-6">
+            <DrawerHeader className="flex items-center gap-3 px-0 text-left">
+              <PlayerAvatar player={player} className="size-14 text-lg" />
+              <div className="min-w-0">
+                <DrawerTitle className="font-display text-2xl font-extrabold uppercase leading-tight">
+                  {player.name}
+                </DrawerTitle>
+                <DrawerDescription>
+                  #{player.number} · {positionLabel(player.position)} ·{" "}
+                  {teamById.get(player.teamId)?.name}
+                </DrawerDescription>
+              </div>
+            </DrawerHeader>
+
+            <div className="mb-2 flex items-baseline justify-between">
+              <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                Scoring breakdown · {periodLabel(period)}
+              </h3>
+              {period !== "season" && (
+                <span className="text-xs text-muted-foreground">Tap − / + to adjust</span>
+              )}
+            </div>
+            <ScoreBreakdown
+              line={statLineFor(snapshot, player.id, period)}
+              onAdjust={
+                period === "season"
+                  ? undefined
+                  : (key, delta) =>
+                      dispatch({ type: "adjustStat", week: period, playerId: player.id, key, delta })
+              }
+            />
+            {period === "season" && (
+              <p className="mt-2 text-xs text-muted-foreground">
+                Pick a single week at the top to adjust stats.
+              </p>
+            )}
+
+            <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-widest text-muted-foreground">
+              Week by week
+            </h3>
+            <div className="grid grid-cols-4 gap-2">
+              {snapshot.weeks.map((w) => (
+                <button
+                  key={w}
+                  type="button"
+                  onClick={() => dispatch({ type: "setPeriod", period: w })}
+                  className={cn(
+                    "rounded-xl border bg-card px-2 py-2 text-center transition",
+                    period === w && "border-primary bg-accent",
+                  )}
+                >
+                  <div className="text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+                    Wk {w}
+                  </div>
+                  <div className="num text-lg">{formatFP(playerFP(snapshot, player.id, w))}</div>
+                </button>
+              ))}
+            </div>
+
+            <LineupToggle playerId={player.id} lineup={state.userLineup} />
+          </div>
+        )}
+      </DrawerContent>
+    </Drawer>
+  );
+}
+
+function LineupToggle({ playerId, lineup }: { playerId: string; lineup: string[] }) {
+  const { dispatch } = useLeague();
+  const inLineup = lineup.includes(playerId);
+  const full = lineup.length >= LINEUP_SIZE;
+  return (
+    <Button
+      variant={inLineup ? "outline" : "hero"}
+      size="lg"
+      className="mt-5 w-full"
+      disabled={!inLineup && full}
+      onClick={() =>
+        dispatch({ type: inLineup ? "removeFromLineup" : "addToLineup", playerId })
+      }
+    >
+      {inLineup ? <Check /> : <Plus />}
+      {inLineup
+        ? "In your lineup · tap to remove"
+        : full
+          ? "Lineup full (5/5)"
+          : "Add to your lineup"}
+    </Button>
+  );
+}
