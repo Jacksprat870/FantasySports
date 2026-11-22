@@ -157,6 +157,19 @@
   box-shadow: var(--shadow-pop);
 }
 
+/* Full visible screen height; dvh tracks iOS toolbars, vh is the fallback. */
+@utility h-app {
+  height: 100vh;
+  height: 100dvh;
+}
+
+@utility scroll-pane {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
 @utility no-scrollbar {
   scrollbar-width: none;
   &::-webkit-scrollbar {
@@ -180,6 +193,11 @@
 
   html {
     -webkit-tap-highlight-color: transparent;
+  }
+
+  html,
+  body {
+    overscroll-behavior: none;
   }
 
   body {

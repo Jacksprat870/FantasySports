@@ -34,3 +34,4 @@ use the editor.
 - All league data flows through `LeagueDataSource` (`src/lib/data-source.ts`); the Sample/Live toggle picks the source. Why: wiring a real backend later means replacing only the live source.
 - Scoring math lives only in `src/lib/scoring.ts` and derived league math in `src/lib/league-state.ts` (pure, unit-tested). Why: every screen must show identical numbers.
 - App state (mode, period, lineup, edited sample stats) lives in `LeagueProvider` mounted in `__root.tsx`, saved to localStorage after mount. Why: edits update all screens instantly and SSR output stays deterministic.
+- Pages scroll inside `#app-scroll` in `AppShell`; header and bottom nav are non-fixed flex rows and the router resets `#app-scroll` via `scrollToTopSelectors`. Why: iOS in-app browsers misplace `position: fixed` bars while scrolling.

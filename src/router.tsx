@@ -10,6 +10,8 @@ export const getRouter = () => {
     routeTree,
     context: { queryClient },
     scrollRestoration: true,
+    // The app scrolls inside #app-scroll (see AppShell), so reset that on new pages too.
+    scrollToTopSelectors: ["#app-scroll"],
     // Lets Query own freshness; set caching defaults on the QueryClient, not the router.
     defaultPreloadStaleTime: 0,
   });

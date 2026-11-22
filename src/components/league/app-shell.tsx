@@ -16,11 +16,16 @@ import type { DataMode } from "@/lib/league-types";
 import { cn } from "@/lib/utils";
 import { ScoringRulesCard } from "./scoring-rules";
 
+// Only <main> scrolls; header and bottom nav are plain flex rows. iOS (esp. in-app
+// browsers) misplaces position:fixed bars during scroll, so we avoid fixed positioning.
 export function AppShell({ children }: { children: ReactNode }) {
+
   return (
-    <div className="mx-auto flex min-h-screen max-w-md flex-col bg-background sm:border-x sm:shadow-card">
+    <div className="h-app mx-auto flex max-w-md flex-col overflow-hidden bg-background sm:border-x sm:shadow-card">
       <AppHeader />
-      <main className="flex-1 px-4 pb-28 pt-4">{children}</main>
+      <main id="app-scroll" className="scroll-pane flex-1 px-4 pb-6 pt-4">
+        {children}
+      </main>
       <BottomNav />
     </div>
   );
@@ -28,7 +33,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
 function AppHeader() {
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/90 backdrop-blur-md">
+    <header className="z-30 shrink-0 border-b bg-background">
       <div className="flex items-center justify-between gap-2 px-4 pt-3">
         <Link to="/" className="flex min-w-0 items-center gap-2.5">
           <span className="grid size-9 shrink-0 place-items-center rounded-full bg-primary text-primary-foreground shadow-pop">
@@ -160,8 +165,8 @@ const NAV = [
 
 function BottomNav() {
   return (
-    <nav className="fixed inset-x-0 bottom-0 z-40">
-      <div className="mx-auto grid max-w-md grid-cols-4 border-t bg-card/95 px-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1.5 backdrop-blur-md">
+    <nav className="z-40 shrink-0">
+      <div className="grid grid-cols-4 border-t bg-card px-2 pb-[max(env(safe-area-inset-bottom),0.5rem)] pt-1.5">
         {NAV.map(({ to, label, icon: Icon }) => (
           <Link
             key={to}
