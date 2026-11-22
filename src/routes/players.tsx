@@ -1,9 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { LiveEmptyState, PageTitle } from "@/components/league/app-shell";
-import { FormulaInline, PlayerAvatar } from "@/components/league/player-bits";
+import { FormulaInline } from "@/components/league/player-bits";
 import { PlayerDrawer } from "@/components/league/player-drawer";
 import { useLeague } from "@/lib/league-context";
 import { periodLabel, statLineFor } from "@/lib/league-state";
@@ -82,13 +81,12 @@ function PlayersPage() {
       </div>
 
       <div className="overflow-hidden rounded-2xl border bg-card shadow-card">
-        <div className="grid grid-cols-[1fr_2.25rem_2.25rem_2.25rem_3.5rem_1rem] items-center gap-1 border-b bg-secondary/60 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
+        <div className="grid grid-cols-[1fr_1.75rem_1.75rem_1.75rem_3.25rem] items-center gap-1 border-b bg-secondary/60 px-3 py-2 text-[10px] font-bold uppercase tracking-widest text-muted-foreground">
           <span>Player</span>
           <span className="text-center text-stat-pts">PTS</span>
           <span className="text-center text-stat-reb">REB</span>
           <span className="text-center text-stat-ast">AST</span>
           <span className="text-right">FPTS</span>
-          <span />
         </div>
         <ul className="divide-y">
           {rows.map(({ p, line, fp }, i) => (
@@ -96,13 +94,12 @@ function PlayersPage() {
               <button
                 type="button"
                 onClick={() => setOpenId(p.id)}
-                className="grid w-full grid-cols-[1fr_2.25rem_2.25rem_2.25rem_3.5rem_1rem] items-center gap-1 px-3 py-2.5 text-left transition active:bg-secondary"
+                className="grid w-full grid-cols-[1fr_1.75rem_1.75rem_1.75rem_3.25rem] items-center gap-1 px-3 py-2.5 text-left transition active:bg-secondary"
               >
-                <span className="flex min-w-0 items-center gap-2.5">
+                <span className="flex min-w-0 items-center gap-2">
                   <span className="w-4 shrink-0 text-center font-display text-xs font-bold text-muted-foreground">
                     {i + 1}
                   </span>
-                  <PlayerAvatar player={p} className="size-9 text-sm" />
                   <span className="min-w-0">
                     <span className="block truncate text-sm font-semibold">{p.name}</span>
                     <span className="block truncate text-[11px] text-muted-foreground">
@@ -120,7 +117,6 @@ function PlayersPage() {
                   {formatNum(line.ast)}
                 </span>
                 <span className="num text-right text-xl">{formatFP(fp)}</span>
-                <ChevronRight className="size-4 text-muted-foreground" />
               </button>
             </li>
           ))}
