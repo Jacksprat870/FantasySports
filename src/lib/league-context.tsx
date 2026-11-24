@@ -1,5 +1,6 @@
 import {
   createContext,
+  useCallback,
   useContext,
   useEffect,
   useMemo,
@@ -9,8 +10,9 @@ import {
   type ReactNode,
 } from "react";
 
-import { EMPTY_SNAPSHOT, getDataSource } from "@/lib/data-source";
+import { EMPTY_SNAPSHOT, loadLeague, type LoadResult } from "@/lib/data-source";
 import {
+  activeLineup,
   createInitialState,
   leagueReducer,
   type LeagueAction,
@@ -19,13 +21,19 @@ import {
 } from "@/lib/league-state";
 import type { LeagueSnapshot, Player, RecTeam } from "@/lib/league-types";
 
-const STORAGE_KEY = "qsl-fantasy-v1";
+// v2: saved data from the old Sample/Live version is ignored.
+const STORAGE_KEY = "qsl-fantasy-v2";
 
 interface LeagueContextValue {
   state: LeagueState;
   dispatch: Dispatch<LeagueAction>;
   snapshot: LeagueSnapshot;
+  /** True once the first load (sheet or backup sample data) has finished. */
   ready: boolean;
+  /** The user's starters that exist in the current data. */
+  lineup: string[];
+  /** Pull fresh numbers from the Google Sheet. Resolves with the result. */
+  refresh: () => Promise<LoadResult | null>;
   playerById: Map<string, Player>;
   teamById: Map<string, RecTeam>;
 }
@@ -35,8 +43,18 @@ const LeagueContext = createContext<LeagueContextValue | null>(null);
 export function LeagueProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(leagueReducer, undefined, createInitialState);
   const hydrated = useRef(false);
+  const requestId = useRef(0);
 
-  // Restore saved choices after mount so server and first client render match.
+  const refresh = useCallback(async () => {
+    const id = ++requestId.current;
+    dispatch({ type: "loadStart" });
+    const result = await loadLeague();
+    if (id !== requestId.current) return null; // a newer refresh took over
+    dispatch({ type: "loaded", result, at: Date.now() });
+    return result;
+  }, []);
+
+  // Restore saved choices after mount so server and first client render match, then load the sheet.
   useEffect(() => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY);
@@ -45,47 +63,28 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
       /* ignore corrupt storage */
     }
     hydrated.current = true;
-  }, []);
+    void refresh();
+  }, [refresh]);
 
   useEffect(() => {
     if (!hydrated.current) return;
-    const saved: SavedLeague = {
-      mode: state.mode,
-      period: state.period,
-      userLineup: state.userLineup,
-      mockStats: state.snapshots.mock?.stats,
-    };
+    const saved: SavedLeague = { period: state.period, userLineup: state.userLineup };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-  }, [state.mode, state.period, state.userLineup, state.snapshots.mock]);
+  }, [state.period, state.userLineup]);
 
-  // Load a data source the first time its mode is used.
-  useEffect(() => {
-    if (state.snapshots[state.mode] || state.status[state.mode] === "loading") return;
-    const mode = state.mode;
-    let cancelled = false;
-    dispatch({ type: "loadStart", mode });
-    getDataSource(mode)
-      .load()
-      .then((r) => {
-        if (!cancelled) dispatch({ type: "loaded", mode, snapshot: r.snapshot, status: r.status });
-      });
-    return () => {
-      cancelled = true;
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.mode]);
-
-  const snapshot = state.snapshots[state.mode] ?? EMPTY_SNAPSHOT;
+  const snapshot = state.snapshot ?? EMPTY_SNAPSHOT;
   const value = useMemo<LeagueContextValue>(
     () => ({
       state,
       dispatch,
       snapshot,
-      ready: state.status[state.mode] === "ready",
+      ready: state.snapshot !== null,
+      lineup: activeLineup(state.snapshot, state.userLineup),
+      refresh,
       playerById: new Map(snapshot.players.map((p) => [p.id, p])),
       teamById: new Map(snapshot.recTeams.map((t) => [t.id, t])),
     }),
-    [state, snapshot],
+    [state, snapshot, refresh],
   );
 
   return <LeagueContext.Provider value={value}>{children}</LeagueContext.Provider>;

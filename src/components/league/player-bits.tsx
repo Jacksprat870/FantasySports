@@ -16,9 +16,11 @@ export function PlayerAvatar({ player, className }: { player: Player; className?
       )}
     >
       {initials}
+      {player.position && (
       <span className="absolute -bottom-0.5 -right-0.5 grid size-5 place-items-center rounded-full border-2 border-card bg-court text-[10px] font-bold text-court-foreground">
         {player.position}
       </span>
+      )}
     </div>
   );
 }

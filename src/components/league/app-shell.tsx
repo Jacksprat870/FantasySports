@@ -1,6 +1,18 @@
 import { Link } from "@tanstack/react-router";
-import { BookOpen, Dribbble, Info, Plug, Trophy, Users, LayoutGrid } from "lucide-react";
+import {
+  BookOpen,
+  Dribbble,
+  Info,
+  LayoutGrid,
+  Loader2,
+  RefreshCw,
+  Sheet,
+  TriangleAlert,
+  Trophy,
+  Users,
+} from "lucide-react";
 import type { ReactNode } from "react";
+import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import {
@@ -12,7 +24,6 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useLeague } from "@/lib/league-context";
-import type { DataMode } from "@/lib/league-types";
 import { cn } from "@/lib/utils";
 import { ScoringRulesCard } from "./scoring-rules";
 
@@ -50,9 +61,10 @@ function AppHeader() {
         </Link>
         <div className="flex items-center gap-1.5">
           <RulesDialogButton />
-          <DataModeToggle />
+          <RefreshButton />
         </div>
       </div>
+      <SourceStatus />
       <PeriodPicker />
     </header>
   );
@@ -79,46 +91,53 @@ function RulesDialogButton() {
   );
 }
 
-function DataModeToggle() {
-  const { state, dispatch } = useLeague();
-  const modes: { mode: DataMode; label: string }[] = [
-    { mode: "mock", label: "Sample" },
-    { mode: "live", label: "Live" },
-  ];
+function RefreshButton() {
+  const { state, refresh } = useLeague();
+  const onClick = async () => {
+    const result = await refresh();
+    if (!result) return;
+    if (result.source === "sheet") {
+      toast.success("Stats updated", {
+        description: `${result.snapshot.players.length} players · ${result.snapshot.weeks.length} week(s) from your Google Sheet`,
+      });
+    } else {
+      toast.error("Couldn't load the Google Sheet", { description: "Showing sample data for now." });
+    }
+  };
   return (
-    <div
-      role="radiogroup"
-      aria-label="Data source"
-      className="flex rounded-full bg-secondary p-0.5 text-xs font-bold"
+    <Button
+      variant="soft"
+      size="sm"
+      className="h-9 rounded-full px-3 text-xs font-bold"
+      onClick={onClick}
+      disabled={state.loading}
     >
-      {modes.map(({ mode, label }) => {
-        const active = state.mode === mode;
-        return (
-          <button
-            key={mode}
-            type="button"
-            role="radio"
-            aria-checked={active}
-            onClick={() => dispatch({ type: "setMode", mode })}
-            className={cn(
-              "flex items-center gap-1 rounded-full px-2.5 py-1.5 transition",
-              active ? "bg-card text-foreground shadow-card" : "text-muted-foreground",
-            )}
-          >
-            {mode === "live" && (
-              <span
-                className={cn(
-                  "size-1.5 rounded-full",
-                  active ? "bg-destructive" : "bg-muted-foreground/50",
-                )}
-              />
-            )}
-            {label}
-          </button>
-        );
-      })}
-    </div>
+      <RefreshCw className={cn("size-3.5", state.loading && "animate-spin")} />
+      {state.loading ? "Loading…" : "Refresh Stats"}
+    </Button>
   );
+}
+
+function SourceStatus() {
+  const { state } = useLeague();
+  if (state.source === "sample") {
+    return (
+      <div className="flex items-center gap-1.5 bg-destructive/10 px-4 py-1.5 text-[11px] font-semibold text-destructive">
+        <TriangleAlert className="size-3.5 shrink-0" />
+        Couldn't load your Google Sheet. Showing sample data.
+      </div>
+    );
+  }
+  if (state.source === "sheet" && state.loadedAt) {
+    const time = new Date(state.loadedAt).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+    return (
+      <div className="flex items-center gap-1.5 px-4 pb-0.5 pt-1.5 text-[11px] font-semibold text-muted-foreground">
+        <Sheet className="size-3.5 shrink-0" />
+        Google Sheet · updated {time}
+      </div>
+    );
+  }
+  return null;
 }
 
 function PeriodPicker() {
@@ -126,8 +145,8 @@ function PeriodPicker() {
   if (!ready) {
     return (
       <div className="flex items-center gap-2 px-4 py-2.5 text-xs font-semibold text-muted-foreground">
-        <Plug className="size-3.5" />
-        Live mode · no league backend connected
+        <Loader2 className="size-3.5 animate-spin" />
+        Loading stats from your Google Sheet…
       </div>
     );
   }
@@ -185,24 +204,16 @@ function BottomNav() {
   );
 }
 
-export function LiveEmptyState() {
-  const { state, dispatch } = useLeague();
-  const loading = state.status.live === "loading";
+export function LoadingState() {
   return (
     <div className="mt-6 rounded-3xl border border-dashed bg-card p-6 text-center">
       <span className="mx-auto grid size-14 place-items-center rounded-full bg-secondary">
-        <Plug className="size-6 text-muted-foreground" />
+        <Loader2 className="size-6 animate-spin text-muted-foreground" />
       </span>
-      <h2 className="mt-4 font-display text-2xl font-extrabold uppercase">
-        {loading ? "Connecting…" : "No backend connected"}
-      </h2>
+      <h2 className="mt-4 font-display text-2xl font-extrabold uppercase">Loading stats…</h2>
       <p className="mx-auto mt-2 max-w-xs text-sm text-muted-foreground">
-        Live mode will pull real players, weekly box scores and fantasy teams from your league's
-        database. Until it's wired up, this screen stays empty.
+        Pulling players and weekly numbers from your league's Google Sheet.
       </p>
-      <Button variant="hero" className="mt-5" onClick={() => dispatch({ type: "setMode", mode: "mock" })}>
-        Use sample data
-      </Button>
     </div>
   );
 }

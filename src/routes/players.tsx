@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
-import { LiveEmptyState, PageTitle } from "@/components/league/app-shell";
+import { LoadingState, PageTitle } from "@/components/league/app-shell";
 import { FormulaInline } from "@/components/league/player-bits";
 import { PlayerDrawer } from "@/components/league/player-drawer";
 import { useLeague } from "@/lib/league-context";
@@ -54,7 +54,7 @@ function PlayersPage() {
     [snapshot, period, sort],
   );
 
-  if (!ready) return <LiveEmptyState />;
+  if (!ready) return <LoadingState />;
 
   return (
     <div>

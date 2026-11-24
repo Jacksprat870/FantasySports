@@ -1,11 +1,10 @@
 import { createMockSnapshot } from "@/data/mock-league";
+import type { LoadResult } from "@/lib/data-source";
 import type {
-  DataMode,
+  DataSourceKind,
   FantasyTeam,
   LeagueSnapshot,
   Period,
-  SourceStatus,
-  WeeklyStats,
 } from "@/lib/league-types";
 import {
   ZERO_LINE,
@@ -18,107 +17,109 @@ import {
 export const LINEUP_SIZE = 5;
 
 export interface LeagueState {
-  mode: DataMode;
-  snapshots: Record<DataMode, LeagueSnapshot | null>;
-  status: Record<DataMode, SourceStatus>;
+  /** null until the first load finishes. */
+  snapshot: LeagueSnapshot | null;
+  source: DataSourceKind | null;
+  loading: boolean;
+  /** Why the Google Sheet couldn't be used (only while showing sample data). */
+  error: string | null;
+  loadedAt: number | null;
   period: Period;
   userLineup: string[];
 }
 
 export interface SavedLeague {
-  mode?: DataMode;
   period?: Period;
   userLineup?: string[];
-  mockStats?: WeeklyStats | undefined;
 }
 
 export type LeagueAction =
-  | { type: "setMode"; mode: DataMode }
-  | { type: "loadStart"; mode: DataMode }
-  | { type: "loaded"; mode: DataMode; snapshot: LeagueSnapshot; status: SourceStatus }
+  | { type: "loadStart" }
+  | { type: "loaded"; result: LoadResult; at: number }
   | { type: "setPeriod"; period: Period }
   | { type: "addToLineup"; playerId: string }
   | { type: "removeFromLineup"; playerId: string }
   | { type: "clearLineup" }
   | { type: "adjustStat"; week: number; playerId: string; key: StatKey; delta: number }
-  | { type: "resetMockStats" }
+  | { type: "resetSampleStats" }
   | { type: "hydrate"; saved: SavedLeague };
 
 export function createInitialState(): LeagueState {
-  const mock = createMockSnapshot();
-  const user = mock.fantasyTeams.find((t) => t.isUser);
   return {
-    mode: "mock",
-    snapshots: { mock, live: null },
-    status: { mock: "ready", live: "idle" },
-    period: mock.weeks[mock.weeks.length - 1] ?? "season",
-    userLineup: user ? [...user.lineup] : [],
+    snapshot: null,
+    source: null,
+    loading: true,
+    error: null,
+    loadedAt: null,
+    period: "season",
+    userLineup: [],
   };
 }
 
-function withActiveSnapshot(
-  state: LeagueState,
-  update: (s: LeagueSnapshot) => LeagueSnapshot,
-): LeagueState {
-  const snap = state.snapshots[state.mode];
-  if (!snap) return state;
-  return { ...state, snapshots: { ...state.snapshots, [state.mode]: update(snap) } };
+/** Keeps a chosen week if the data has it, otherwise jumps to the latest week. */
+export function validPeriod(period: Period, snap: LeagueSnapshot | null): Period {
+  if (!snap || period === "season" || snap.weeks.includes(period)) return period;
+  return snap.weeks[snap.weeks.length - 1] ?? "season";
+}
+
+/** Starters that exist in the current data (a saved lineup may name players no longer listed). */
+export function activeLineup(snap: LeagueSnapshot | null, lineup: string[]): string[] {
+  if (!snap) return [];
+  const ids = new Set(snap.players.map((p) => p.id));
+  return lineup.filter((id) => ids.has(id)).slice(0, LINEUP_SIZE);
 }
 
 export function leagueReducer(state: LeagueState, action: LeagueAction): LeagueState {
   switch (action.type) {
-    case "setMode":
-      return { ...state, mode: action.mode };
     case "loadStart":
-      return { ...state, status: { ...state.status, [action.mode]: "loading" } };
-    case "loaded":
+      return { ...state, loading: true };
+    case "loaded": {
+      const { snapshot, source, error } = action.result;
       return {
         ...state,
-        snapshots: { ...state.snapshots, [action.mode]: action.snapshot },
-        status: { ...state.status, [action.mode]: action.status },
+        snapshot,
+        source,
+        error,
+        loading: false,
+        loadedAt: action.at,
+        period: validPeriod(state.period, snapshot),
       };
+    }
     case "setPeriod":
       return { ...state, period: action.period };
-    case "addToLineup":
-      if (state.userLineup.includes(action.playerId)) return state;
-      if (state.userLineup.length >= LINEUP_SIZE) return state;
-      return { ...state, userLineup: [...state.userLineup, action.playerId] };
+    case "addToLineup": {
+      if (!state.snapshot?.players.some((p) => p.id === action.playerId)) return state;
+      const current = activeLineup(state.snapshot, state.userLineup);
+      if (current.includes(action.playerId) || current.length >= LINEUP_SIZE) return state;
+      return { ...state, userLineup: [...current, action.playerId] };
+    }
     case "removeFromLineup":
       return { ...state, userLineup: state.userLineup.filter((id) => id !== action.playerId) };
     case "clearLineup":
       return { ...state, userLineup: [] };
-    case "adjustStat":
-      return withActiveSnapshot(state, (snap) => {
-        const current = snap.stats[action.week]?.[action.playerId] ?? ZERO_LINE;
-        const next = { ...current, [action.key]: Math.max(0, current[action.key] + action.delta) };
-        return {
-          ...snap,
-          stats: {
-            ...snap.stats,
-            [action.week]: { ...snap.stats[action.week], [action.playerId]: next },
-          },
-        };
-      });
-    case "resetMockStats": {
-      const fresh = createMockSnapshot();
-      const mock = state.snapshots.mock;
+    case "adjustStat": {
+      // Sheet numbers are edited in the sheet itself; only backup sample data is adjustable here.
+      const snap = state.snapshot;
+      if (!snap || state.source !== "sample") return state;
+      const current = snap.stats[action.week]?.[action.playerId] ?? ZERO_LINE;
+      const next = { ...current, [action.key]: Math.max(0, current[action.key] + action.delta) };
       return {
         ...state,
-        snapshots: { ...state.snapshots, mock: mock ? { ...mock, stats: fresh.stats } : fresh },
+        snapshot: {
+          ...snap,
+          stats: { ...snap.stats, [action.week]: { ...snap.stats[action.week], [action.playerId]: next } },
+        },
       };
     }
+    case "resetSampleStats":
+      if (!state.snapshot || state.source !== "sample") return state;
+      return { ...state, snapshot: { ...state.snapshot, stats: createMockSnapshot().stats } };
     case "hydrate": {
       const { saved } = action;
-      const mock = state.snapshots.mock;
       return {
         ...state,
-        mode: saved.mode ?? state.mode,
-        period: saved.period ?? state.period,
+        period: validPeriod(saved.period ?? state.period, state.snapshot),
         userLineup: saved.userLineup ? saved.userLineup.slice(0, LINEUP_SIZE) : state.userLineup,
-        snapshots:
-          saved.mockStats && mock
-            ? { ...state.snapshots, mock: { ...mock, stats: saved.mockStats } }
-            : state.snapshots,
       };
     }
   }
@@ -164,7 +165,7 @@ export function computeStandings(
   period: Period,
 ): StandingRow[] {
   const rows = snap.fantasyTeams
-    .map((t) => (t.isUser ? { ...t, lineup: userLineup } : t))
+    .map((t) => (t.isUser ? { ...t, lineup: activeLineup(snap, userLineup) } : t))
     .map((team) => ({ team, total: lineupFP(snap, team.lineup, period) }))
     .sort((a, b) => b.total - a.total);
   const leader = rows[0]?.total ?? 0;

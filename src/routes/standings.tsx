@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { LiveEmptyState, PageTitle } from "@/components/league/app-shell";
+import { LoadingState, PageTitle } from "@/components/league/app-shell";
 import { PlayerAvatar } from "@/components/league/player-bits";
 import { TeamDrawer } from "@/components/league/team-drawer";
 import { useLeague } from "@/lib/league-context";
@@ -45,7 +45,7 @@ function StandingsPage() {
     [snapshot, state.userLineup, period],
   );
 
-  if (!ready) return <LiveEmptyState />;
+  if (!ready) return <LoadingState />;
   const openRow = rows.find((r) => r.team.id === openTeamId) ?? null;
 
   return (

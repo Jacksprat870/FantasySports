@@ -22,9 +22,10 @@ export function PlayerDrawer({
   playerId: string | null;
   onClose: () => void;
 }) {
-  const { state, dispatch, snapshot, playerById, teamById } = useLeague();
+  const { state, dispatch, snapshot, lineup, playerById, teamById } = useLeague();
   const player = playerId ? playerById.get(playerId) : undefined;
   const period = state.period;
+  const editable = state.source === "sample" && period !== "season";
 
   return (
     <Drawer open={!!player} onOpenChange={(o) => !o && onClose()} shouldScaleBackground={false}>
@@ -38,8 +39,13 @@ export function PlayerDrawer({
                   {player.name}
                 </DrawerTitle>
                 <DrawerDescription>
-                  #{player.number} · {positionLabel(player.position)} ·{" "}
-                  {teamById.get(player.teamId)?.name}
+                  {[
+                    player.number !== undefined ? `#${player.number}` : null,
+                    player.position ? positionLabel(player.position) : null,
+                    teamById.get(player.teamId)?.name,
+                  ]
+                    .filter(Boolean)
+                    .join(" · ")}
                 </DrawerDescription>
               </div>
             </DrawerHeader>
@@ -48,23 +54,29 @@ export function PlayerDrawer({
               <h3 className="text-xs font-bold uppercase tracking-widest text-muted-foreground">
                 Scoring breakdown · {periodLabel(period)}
               </h3>
-              {period !== "season" && (
+              {editable && (
                 <span className="text-xs text-muted-foreground">Tap − / + to adjust</span>
               )}
             </div>
             <ScoreBreakdown
               line={statLineFor(snapshot, player.id, period)}
               onAdjust={
-                period === "season"
+                !editable
                   ? undefined
                   : (key, delta) =>
                       dispatch({ type: "adjustStat", week: period, playerId: player.id, key, delta })
               }
             />
-            {period === "season" && (
+            {state.source === "sheet" ? (
               <p className="mt-2 text-xs text-muted-foreground">
-                Pick a single week at the top to adjust stats.
+                These numbers come from your Google Sheet. Edit the sheet, then tap Refresh Stats.
               </p>
+            ) : (
+              period === "season" && (
+                <p className="mt-2 text-xs text-muted-foreground">
+                  Pick a single week at the top to adjust sample stats.
+                </p>
+              )
             )}
 
             <h3 className="mb-2 mt-5 text-xs font-bold uppercase tracking-widest text-muted-foreground">
@@ -89,7 +101,7 @@ export function PlayerDrawer({
               ))}
             </div>
 
-            <LineupToggle playerId={player.id} lineup={state.userLineup} />
+            <LineupToggle playerId={player.id} lineup={lineup} />
           </div>
         )}
       </DrawerContent>

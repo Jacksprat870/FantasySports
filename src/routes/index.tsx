@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Check, Plus, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
-import { LiveEmptyState, SectionTitle } from "@/components/league/app-shell";
+import { LoadingState, SectionTitle } from "@/components/league/app-shell";
 import { PlayerAvatar, StatInline } from "@/components/league/player-bits";
 import { PlayerDrawer } from "@/components/league/player-drawer";
 import { STAT_BG, STAT_TEXT } from "@/components/league/scoring-rules";
@@ -45,12 +45,11 @@ export const Route = createFileRoute("/")({
 const POSITIONS: ("All" | Position)[] = ["All", "G", "F", "C"];
 
 function LineupPage() {
-  const { state, dispatch, snapshot, ready, playerById, teamById } = useLeague();
+  const { state, dispatch, snapshot, ready, lineup, teamById } = useLeague();
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [pos, setPos] = useState<"All" | Position>("All");
   const period = state.period;
-  const lineup = state.userLineup.filter((id) => playerById.has(id));
 
   const pool = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -66,7 +65,8 @@ function LineupPage() {
       .sort((a, b) => b.fp - a.fp);
   }, [snapshot, period, query, pos, teamById]);
 
-  if (!ready) return <LiveEmptyState />;
+  if (!ready) return <LoadingState />;
+  const hasPositions = snapshot.players.some((p) => p.position);
 
   const total = lineupFP(snapshot, lineup, period);
   const projected = lineup.reduce((s, id) => s + projectedFP(snapshot, id), 0);
@@ -135,7 +135,7 @@ function LineupPage() {
         />
         <ol className="space-y-2">
           {slots.map((id, i) => {
-            const p = id ? playerById.get(id) : undefined;
+            const p = id ? snapshot.players.find((x) => x.id === id) : undefined;
             if (!p)
               return (
                 <li
@@ -198,6 +198,7 @@ function LineupPage() {
             className="h-11 rounded-full bg-card pl-9"
           />
         </div>
+        {hasPositions && (
         <div className="mt-2 flex gap-1.5">
           {POSITIONS.map((p) => (
             <button
@@ -213,6 +214,7 @@ function LineupPage() {
             </button>
           ))}
         </div>
+        )}
 
         <ul className="mt-3 divide-y overflow-hidden rounded-2xl border bg-card">
           {pool.map(({ player: p, fp }) => {

@@ -13,6 +13,7 @@ import { useEffect, type ReactNode } from "react";
 import appCss from "../styles.css?url";
 import { reportLovableError } from "../lib/lovable-error-reporting";
 import { AppShell } from "@/components/league/app-shell";
+import { Toaster } from "@/components/ui/sonner";
 import { LeagueProvider } from "@/lib/league-context";
 
 function NotFoundComponent() {
@@ -135,6 +136,7 @@ function RootComponent() {
         <AppShell>
           <Outlet />
         </AppShell>
+        <Toaster position="top-center" />
       </LeagueProvider>
     </QueryClientProvider>
   );

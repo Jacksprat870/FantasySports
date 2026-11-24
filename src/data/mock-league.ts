@@ -109,6 +109,13 @@ const FANTASY_TEAMS: FantasyTeam[] = [
   },
 ];
 
+/** Opponent fantasy teams; the sheet loader reuses their names. */
+export const OPPONENT_TEAMS = FANTASY_TEAMS.filter((t) => !t.isUser).map(({ id, name, owner }) => ({
+  id,
+  name,
+  owner,
+}));
+
 export function createMockSnapshot(): LeagueSnapshot {
   const players: Player[] = ROSTER.map(([name, teamId, position, number]) => ({
     id: pid(name),

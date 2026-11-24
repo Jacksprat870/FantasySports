@@ -66,16 +66,26 @@ function RulesPage() {
       <section className="rounded-2xl border bg-card p-4">
         <SectionTitle title="Data source" />
         <p className="text-sm text-muted-foreground">
-          You're viewing{" "}
-          <b className="text-foreground">{state.mode === "mock" ? "sample data" : "live mode"}</b>.
-          Switch with Sample / Live at the top. Live mode stays empty until a league backend is
-          connected.
+          {state.source === "sample" ? (
+            <>
+              Your Google Sheet couldn't be loaded, so you're seeing{" "}
+              <b className="text-foreground">sample data</b>. Tap Refresh Stats at the top to try
+              again.
+            </>
+          ) : (
+            <>
+              Players and weekly stats come from the league's{" "}
+              <b className="text-foreground">Google Sheet</b> (Player, Team, Week, PTS, REB, AST).
+              After you update the sheet, tap Refresh Stats at the top. Google can take a few
+              minutes to publish sheet changes.
+            </>
+          )}
         </p>
-        {state.mode === "mock" && (
+        {state.source === "sample" && (
           <Button
             variant="soft"
             className="mt-3"
-            onClick={() => dispatch({ type: "resetMockStats" })}
+            onClick={() => dispatch({ type: "resetSampleStats" })}
           >
             <RotateCcw />
             Reset sample stats

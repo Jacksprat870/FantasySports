@@ -1,8 +1,8 @@
 import type { StatLine } from "@/lib/scoring";
 
 export type Position = "G" | "F" | "C";
-export type DataMode = "mock" | "live";
-export type SourceStatus = "idle" | "loading" | "ready" | "not-connected";
+/** Where the current numbers came from: the league Google Sheet, or built-in sample data. */
+export type DataSourceKind = "sheet" | "sample";
 /** A single week number, or the whole season. */
 export type Period = number | "season";
 
@@ -16,8 +16,9 @@ export interface Player {
   id: string;
   name: string;
   teamId: string;
-  position: Position;
-  number: number;
+  /** Sample data only; the sheet has no position column. */
+  position?: Position;
+  number?: number;
 }
 
 export interface FantasyTeam {
