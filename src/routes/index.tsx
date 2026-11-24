@@ -20,6 +20,7 @@ import {
 import type { Position } from "@/lib/league-types";
 import { formatFP, formatNum, scoreBreakdown } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
+import leagueLogo from "@/assets/q-sports-logo.png.asset.json";
 
 export const Route = createFileRoute("/")({
   head: () => ({
@@ -76,7 +77,8 @@ function LineupPage() {
   return (
     <div>
       {/* Score card */}
-      <section className="court-surface overflow-hidden rounded-3xl p-5 shadow-card">
+      <section className="court-surface team-watermark-surface overflow-hidden rounded-3xl p-5 shadow-card">
+        <img src={leagueLogo.url} alt="" aria-hidden="true" className="team-watermark" />
         <div className="flex items-center justify-between text-xs font-bold uppercase tracking-widest text-court-foreground/70">
           <span>Your Team</span>
           <span>{periodLabel(period)}</span>

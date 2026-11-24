@@ -153,6 +153,26 @@
   box-shadow: var(--shadow-card);
 }
 
+/* Homepage logo replaces the court arc without changing other team cards. */
+@utility team-watermark-surface {
+  &::after {
+    content: none;
+  }
+}
+
+@utility team-watermark {
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+  right: 3%;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 76%;
+  height: 90%;
+  object-fit: contain;
+  opacity: 0.17;
+}
+
 @utility shadow-pop {
   box-shadow: var(--shadow-pop);
 }
