@@ -4,5 +4,5 @@
 - [x] Player stats & scoring breakdown with stat adjusters
 - [x] League standings with tap-to-inspect lineup
 - [x] Scoring rules page + quick-view dialog
-- [x] Sample / Live data toggle (Live is an empty placeholder)
-- [ ] Connect a real backend for Live mode (waiting on user)
+- [x] Load players & weekly stats from the league Google Sheet, Refresh Stats button, sample fallback on failure
+- [x] Opponent fantasy teams auto-split from sheet players
