@@ -41,8 +41,8 @@ function StandingsPage() {
   const [openTeamId, setOpenTeamId] = useState<string | null>(null);
   const period = state.period;
   const rows = useMemo(
-    () => computeStandings(snapshot, state.userLineup, period),
-    [snapshot, state.userLineup, period],
+    () => computeStandings(snapshot, state.userLineup, period, state.userSubs),
+    [snapshot, state.userLineup, state.userSubs, period],
   );
 
   if (!ready) return <LoadingState />;

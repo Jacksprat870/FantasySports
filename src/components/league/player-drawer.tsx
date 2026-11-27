@@ -9,7 +9,7 @@ import {
   DrawerTitle,
 } from "@/components/ui/drawer";
 import { useLeague } from "@/lib/league-context";
-import { LINEUP_SIZE, periodLabel, playerFP, statLineFor } from "@/lib/league-state";
+import { LINEUP_SIZE, SUB_SIZE, periodLabel, playerFP, statLineFor } from "@/lib/league-state";
 import { formatFP } from "@/lib/scoring";
 import { cn } from "@/lib/utils";
 import { PlayerAvatar, positionLabel } from "./player-bits";
@@ -22,7 +22,7 @@ export function PlayerDrawer({
   playerId: string | null;
   onClose: () => void;
 }) {
-  const { state, dispatch, snapshot, lineup, playerById, teamById } = useLeague();
+  const { state, dispatch, snapshot, lineup, subs, playerById, teamById } = useLeague();
   const player = playerId ? playerById.get(playerId) : undefined;
   const period = state.period;
   const editable = state.source === "sample" && period !== "season";
@@ -101,7 +101,7 @@ export function PlayerDrawer({
               ))}
             </div>
 
-            <LineupToggle playerId={player.id} lineup={lineup} />
+            <LineupToggle playerId={player.id} lineup={lineup} subs={subs} />
           </div>
         )}
       </DrawerContent>
@@ -109,26 +109,44 @@ export function PlayerDrawer({
   );
 }
 
-function LineupToggle({ playerId, lineup }: { playerId: string; lineup: string[] }) {
+function LineupToggle({ playerId, lineup, subs }: { playerId: string; lineup: string[]; subs: string[] }) {
   const { dispatch } = useLeague();
-  const inLineup = lineup.includes(playerId);
-  const full = lineup.length >= LINEUP_SIZE;
+  const where = lineup.includes(playerId) ? "starter" : subs.includes(playerId) ? "sub" : null;
+  const startersFull = lineup.length >= LINEUP_SIZE;
+  const subsFull = subs.length >= SUB_SIZE;
+  if (where) {
+    return (
+      <Button
+        variant="outline"
+        size="lg"
+        className="mt-5 w-full"
+        onClick={() => dispatch({ type: "removeFromLineup", playerId })}
+      >
+        <Check />
+        {where === "starter" ? "Starter · tap to remove" : "Sub · tap to remove"}
+      </Button>
+    );
+  }
   return (
-    <Button
-      variant={inLineup ? "outline" : "hero"}
-      size="lg"
-      className="mt-5 w-full"
-      disabled={!inLineup && full}
-      onClick={() =>
-        dispatch({ type: inLineup ? "removeFromLineup" : "addToLineup", playerId })
-      }
-    >
-      {inLineup ? <Check /> : <Plus />}
-      {inLineup
-        ? "In your lineup · tap to remove"
-        : full
-          ? "Lineup full (5/5)"
-          : "Add to your lineup"}
-    </Button>
+    <div className="mt-5 grid grid-cols-2 gap-2">
+      <Button
+        variant="hero"
+        size="lg"
+        disabled={startersFull}
+        onClick={() => dispatch({ type: "addToLineup", playerId })}
+      >
+        <Plus />
+        {startersFull ? "Starters full" : "Add as starter"}
+      </Button>
+      <Button
+        variant="outline"
+        size="lg"
+        disabled={subsFull}
+        onClick={() => dispatch({ type: "addToSubs", playerId })}
+      >
+        <Plus />
+        {subsFull ? "Subs full" : "Add as sub"}
+      </Button>
+    </div>
   );
 }

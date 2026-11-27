@@ -10,7 +10,9 @@ import { Input } from "@/components/ui/input";
 import { useLeague } from "@/lib/league-context";
 import {
   LINEUP_SIZE,
-  lineupFP,
+  SUB_SIZE,
+  subPointsFor,
+  teamFP,
   lineupStatLine,
   periodLabel,
   playerFP,
@@ -45,7 +47,7 @@ export const Route = createFileRoute("/")({
 const POSITIONS: ("All" | Position)[] = ["All", "G", "F", "C"];
 
 function LineupPage() {
-  const { state, dispatch, snapshot, ready, lineup, teamById } = useLeague();
+  const { state, dispatch, snapshot, ready, lineup, subs, teamById } = useLeague();
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [pos, setPos] = useState<"All" | Position>("All");
@@ -68,11 +70,14 @@ function LineupPage() {
   if (!ready) return <LoadingState />;
   const hasPositions = snapshot.players.some((p) => p.position);
 
-  const total = lineupFP(snapshot, lineup, period);
+  const total = teamFP(snapshot, lineup, subs, period);
+  const subPts = subPointsFor(snapshot, lineup, subs, period);
   const projected = lineup.reduce((s, id) => s + projectedFP(snapshot, id), 0);
   const { parts } = scoreBreakdown(lineupStatLine(snapshot, lineup, period));
-  const full = lineup.length >= LINEUP_SIZE;
+  const full = lineup.length >= LINEUP_SIZE && subs.length >= SUB_SIZE;
   const slots = Array.from({ length: LINEUP_SIZE }, (_, i) => lineup[i] ?? null);
+  const subSlots = Array.from({ length: SUB_SIZE }, (_, i) => subs[i] ?? null);
+  const openSpots = LINEUP_SIZE - lineup.length + SUB_SIZE - subs.length;
 
   return (
     <div>
@@ -91,7 +96,7 @@ function LineupPage() {
         </div>
         <div className="mt-2 text-sm text-court-foreground/70">
           Projected <b className="num text-base text-court-foreground">{formatFP(projected)}</b> /wk
-          · {lineup.length}/{LINEUP_SIZE} starters
+          · {lineup.length}/{LINEUP_SIZE} starters · {subs.length}/{SUB_SIZE} subs
         </div>
 
         <div className="mt-4 flex h-2 overflow-hidden rounded-full bg-court-foreground/10">
@@ -122,7 +127,7 @@ function LineupPage() {
         <SectionTitle
           title="Starting five"
           right={
-            lineup.length > 0 && (
+            lineup.length + subs.length > 0 && (
               <button
                 type="button"
                 onClick={() => dispatch({ type: "clearLineup" })}
@@ -179,13 +184,79 @@ function LineupPage() {
         </ol>
       </section>
 
+      {/* Subs */}
+      <section className="mt-6">
+        <SectionTitle title="Subs" />
+        <p className="-mt-1 mb-2 text-xs text-muted-foreground">
+          A sub only scores if one of your starters gets 0 that week. Sub 1 covers first.
+        </p>
+        <ol className="space-y-2">
+          {subSlots.map((id, i) => {
+            const p = id ? snapshot.players.find((x) => x.id === id) : undefined;
+            if (!p)
+              return (
+                <li
+                  key={`empty-sub-${i}`}
+                  className="flex h-[68px] items-center gap-3 rounded-2xl border-2 border-dashed px-3 text-sm text-muted-foreground"
+                >
+                  <span className="grid size-11 place-items-center rounded-full bg-secondary font-display text-sm font-bold">
+                    S{i + 1}
+                  </span>
+                  Empty sub spot
+                </li>
+              );
+            const counted = subPts.get(p.id) ?? 0;
+            return (
+              <li key={p.id} className="flex animate-pop items-center gap-3 rounded-2xl border bg-card/70 p-3">
+                <button
+                  type="button"
+                  onClick={() => setOpenId(p.id)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                >
+                  <PlayerAvatar player={p} />
+                  <div className="min-w-0 flex-1">
+                    <div className="truncate font-semibold">
+                      <span className="mr-1 text-xs font-bold text-primary">S{i + 1}</span>
+                      {p.name}
+                    </div>
+                    <div className="text-xs text-muted-foreground">
+                      {formatFP(playerFP(snapshot, p.id, period))} scored ·{" "}
+                      {counted > 0 ? (
+                        <b className="text-foreground">counted</b>
+                      ) : (
+                        "not needed"
+                      )}
+                    </div>
+                  </div>
+                  <span className={cn("num text-2xl", counted === 0 && "text-muted-foreground/50")}>
+                    {formatFP(counted)}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${p.name}`}
+                  onClick={() => dispatch({ type: "removeFromLineup", playerId: p.id })}
+                  className="grid size-8 shrink-0 place-items-center rounded-full bg-secondary text-muted-foreground transition hover:text-destructive active:scale-90"
+                >
+                  <X className="size-4" />
+                </button>
+              </li>
+            );
+          })}
+        </ol>
+      </section>
+
       {/* Player pool */}
       <section className="mt-7">
         <SectionTitle
           title="Player pool"
           right={
             <span className="text-xs text-muted-foreground">
-              {full ? "Lineup full, remove someone to swap" : `${LINEUP_SIZE - lineup.length} spots open`}
+              {full
+                ? "Lineup full, remove someone to swap"
+                : lineup.length < LINEUP_SIZE
+                  ? `${openSpots} spots open`
+                  : `Starters set · ${SUB_SIZE - subs.length} sub spots open`}
             </span>
           }
         />
@@ -218,7 +289,7 @@ function LineupPage() {
 
         <ul className="mt-3 divide-y overflow-hidden rounded-2xl border bg-card">
           {pool.map(({ player: p, fp }) => {
-            const picked = lineup.includes(p.id);
+            const picked = lineup.includes(p.id) || subs.includes(p.id);
             return (
               <li key={p.id} className={cn("flex items-center gap-3 px-3 py-2.5", picked && "bg-accent/50")}>
                 <button
@@ -243,7 +314,7 @@ function LineupPage() {
                   aria-label={picked ? `Remove ${p.name}` : `Add ${p.name}`}
                   disabled={!picked && full}
                   onClick={() =>
-                    dispatch({ type: picked ? "removeFromLineup" : "addToLineup", playerId: p.id })
+                    dispatch({ type: picked ? "removeFromLineup" : "addPlayer", playerId: p.id })
                   }
                   className={cn(
                     "grid size-9 shrink-0 place-items-center rounded-full transition active:scale-90 disabled:opacity-30",

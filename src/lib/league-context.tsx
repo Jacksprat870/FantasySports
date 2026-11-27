@@ -13,6 +13,7 @@ import {
 import { EMPTY_SNAPSHOT, loadLeague, type LoadResult } from "@/lib/data-source";
 import {
   activeLineup,
+  activeSubs,
   createInitialState,
   leagueReducer,
   type LeagueAction,
@@ -32,6 +33,8 @@ interface LeagueContextValue {
   ready: boolean;
   /** The user's starters that exist in the current data. */
   lineup: string[];
+  /** The user's subs (alternates) that exist in the current data. */
+  subs: string[];
   /** Pull fresh numbers from the Google Sheet. Resolves with the result. */
   refresh: () => Promise<LoadResult | null>;
   playerById: Map<string, Player>;
@@ -68,9 +71,13 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!hydrated.current) return;
-    const saved: SavedLeague = { period: state.period, userLineup: state.userLineup };
+    const saved: SavedLeague = {
+      period: state.period,
+      userLineup: state.userLineup,
+      userSubs: state.userSubs,
+    };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-  }, [state.period, state.userLineup]);
+  }, [state.period, state.userLineup, state.userSubs]);
 
   const snapshot = state.snapshot ?? EMPTY_SNAPSHOT;
   const value = useMemo<LeagueContextValue>(
@@ -80,6 +87,7 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
       snapshot,
       ready: state.snapshot !== null,
       lineup: activeLineup(state.snapshot, state.userLineup),
+      subs: activeSubs(state.snapshot, state.userLineup, state.userSubs),
       refresh,
       playerById: new Map(snapshot.players.map((p) => [p.id, p])),
       teamById: new Map(snapshot.recTeams.map((t) => [t.id, t])),

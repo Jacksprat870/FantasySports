@@ -15,6 +15,7 @@ import {
 } from "@/lib/scoring";
 
 export const LINEUP_SIZE = 5;
+export const SUB_SIZE = 2;
 
 export interface LeagueState {
   /** null until the first load finishes. */
@@ -26,11 +27,13 @@ export interface LeagueState {
   loadedAt: number | null;
   period: Period;
   userLineup: string[];
+  userSubs: string[];
 }
 
 export interface SavedLeague {
   period?: Period;
   userLineup?: string[];
+  userSubs?: string[];
 }
 
 export type LeagueAction =
@@ -38,6 +41,9 @@ export type LeagueAction =
   | { type: "loaded"; result: LoadResult; at: number }
   | { type: "setPeriod"; period: Period }
   | { type: "addToLineup"; playerId: string }
+  | { type: "addToSubs"; playerId: string }
+  /** Fills an open starter spot first, then a sub spot. */
+  | { type: "addPlayer"; playerId: string }
   | { type: "removeFromLineup"; playerId: string }
   | { type: "clearLineup" }
   | { type: "adjustStat"; week: number; playerId: string; key: StatKey; delta: number }
@@ -53,6 +59,7 @@ export function createInitialState(): LeagueState {
     loadedAt: null,
     period: "season",
     userLineup: [],
+    userSubs: [],
   };
 }
 
@@ -67,6 +74,12 @@ export function activeLineup(snap: LeagueSnapshot | null, lineup: string[]): str
   if (!snap) return [];
   const ids = new Set(snap.players.map((p) => p.id));
   return lineup.filter((id) => ids.has(id)).slice(0, LINEUP_SIZE);
+}
+
+/** Subs that exist in the current data and aren't also starters. */
+export function activeSubs(snap: LeagueSnapshot | null, lineup: string[], subs: string[]): string[] {
+  const starters = new Set(activeLineup(snap, lineup));
+  return activeLineup(snap, subs).filter((id) => !starters.has(id)).slice(0, SUB_SIZE);
 }
 
 export function leagueReducer(state: LeagueState, action: LeagueAction): LeagueState {
@@ -91,12 +104,35 @@ export function leagueReducer(state: LeagueState, action: LeagueAction): LeagueS
       if (!state.snapshot?.players.some((p) => p.id === action.playerId)) return state;
       const current = activeLineup(state.snapshot, state.userLineup);
       if (current.includes(action.playerId) || current.length >= LINEUP_SIZE) return state;
-      return { ...state, userLineup: [...current, action.playerId] };
+      return {
+        ...state,
+        userLineup: [...current, action.playerId],
+        userSubs: state.userSubs.filter((id) => id !== action.playerId),
+      };
+    }
+    case "addToSubs": {
+      if (!state.snapshot?.players.some((p) => p.id === action.playerId)) return state;
+      const starters = activeLineup(state.snapshot, state.userLineup);
+      const subs = activeSubs(state.snapshot, state.userLineup, state.userSubs);
+      if (starters.includes(action.playerId) || subs.includes(action.playerId)) return state;
+      if (subs.length >= SUB_SIZE) return state;
+      return { ...state, userLineup: starters, userSubs: [...subs, action.playerId] };
+    }
+    case "addPlayer": {
+      const starters = activeLineup(state.snapshot, state.userLineup);
+      return leagueReducer(state, {
+        type: starters.length < LINEUP_SIZE ? "addToLineup" : "addToSubs",
+        playerId: action.playerId,
+      });
     }
     case "removeFromLineup":
-      return { ...state, userLineup: state.userLineup.filter((id) => id !== action.playerId) };
+      return {
+        ...state,
+        userLineup: state.userLineup.filter((id) => id !== action.playerId),
+        userSubs: state.userSubs.filter((id) => id !== action.playerId),
+      };
     case "clearLineup":
-      return { ...state, userLineup: [] };
+      return { ...state, userLineup: [], userSubs: [] };
     case "adjustStat": {
       // Sheet numbers are edited in the sheet itself; only backup sample data is adjustable here.
       const snap = state.snapshot;
@@ -120,6 +156,7 @@ export function leagueReducer(state: LeagueState, action: LeagueAction): LeagueS
         ...state,
         period: validPeriod(saved.period ?? state.period, state.snapshot),
         userLineup: saved.userLineup ? saved.userLineup.slice(0, LINEUP_SIZE) : state.userLineup,
+        userSubs: saved.userSubs ? saved.userSubs.slice(0, SUB_SIZE) : state.userSubs,
       };
     }
   }
@@ -152,6 +189,46 @@ export function lineupFP(snap: LeagueSnapshot, lineup: string[], period: Period)
   return lineup.reduce((sum, id) => sum + playerFP(snap, id, period), 0);
 }
 
+export interface SubSwap {
+  /** Starter who scored 0. */
+  out: string;
+  /** Sub whose points counted instead. */
+  in: string;
+}
+
+/**
+ * One week's team score with subs: each starter who scored 0 is covered by the next
+ * sub (Sub 1, then Sub 2) who scored more than 0. Subs count for nothing otherwise.
+ */
+export function teamWeek(snap: LeagueSnapshot, starters: string[], subs: string[], week: number) {
+  const fp = (id: string) => playerFP(snap, id, week);
+  const benchLeft = subs.filter((id) => fp(id) > 0);
+  const swaps: SubSwap[] = [];
+  for (const id of starters) {
+    if (fp(id) === 0 && benchLeft.length > 0) swaps.push({ out: id, in: benchLeft.shift() as string });
+  }
+  const total = starters.reduce((s, id) => s + fp(id), 0) + swaps.reduce((s, w) => s + fp(w.in), 0);
+  return { total, swaps };
+}
+
+/** Team total with sub rules applied; the season is the sum of each week. */
+export function teamFP(snap: LeagueSnapshot, starters: string[], subs: string[], period: Period): number {
+  const weeks = period === "season" ? snap.weeks : [period];
+  return weeks.reduce((s, w) => s + teamWeek(snap, starters, subs, w).total, 0);
+}
+
+/** Fantasy points each sub contributed in the period. */
+export function subPointsFor(snap: LeagueSnapshot, starters: string[], subs: string[], period: Period) {
+  const weeks = period === "season" ? snap.weeks : [period];
+  const out = new Map<string, number>(subs.map((id) => [id, 0]));
+  for (const w of weeks) {
+    for (const s of teamWeek(snap, starters, subs, w).swaps) {
+      out.set(s.in, (out.get(s.in) ?? 0) + playerFP(snap, s.in, w));
+    }
+  }
+  return out;
+}
+
 export interface StandingRow {
   team: FantasyTeam;
   total: number;
@@ -163,10 +240,15 @@ export function computeStandings(
   snap: LeagueSnapshot,
   userLineup: string[],
   period: Period,
+  userSubs: string[] = [],
 ): StandingRow[] {
   const rows = snap.fantasyTeams
-    .map((t) => (t.isUser ? { ...t, lineup: activeLineup(snap, userLineup) } : t))
-    .map((team) => ({ team, total: lineupFP(snap, team.lineup, period) }))
+    .map((t) =>
+      t.isUser
+        ? { ...t, lineup: activeLineup(snap, userLineup), subs: activeSubs(snap, userLineup, userSubs) }
+        : t,
+    )
+    .map((team) => ({ team, total: teamFP(snap, team.lineup, team.subs ?? [], period) }))
     .sort((a, b) => b.total - a.total);
   const leader = rows[0]?.total ?? 0;
   return rows.map((r, i) => ({ ...r, rank: i + 1, behind: leader - r.total }));

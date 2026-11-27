@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import { createMockSnapshot } from "@/data/mock-league";
 import {
   LINEUP_SIZE,
+  SUB_SIZE,
+  teamFP,
   computeStandings,
   createInitialState,
   leagueReducer,
@@ -84,5 +86,43 @@ describe("standings", () => {
     const totals = rows.map((r) => r.total);
     expect(totals).toEqual([...totals].sort((x, y) => y - x));
     expect(rows[0]?.rank).toBe(1);
+  });
+});
+
+describe("subs", () => {
+  const csv =
+    "Player,Team,Week,PTS,REB,AST\n" +
+    ["A", "B", "C", "D", "E"].map((n) => `${n},T,1,10,0,0`).join("\n") +
+    "\nS1,T,1,4,0,0\nS2,T,1,6,0,0\nZ,T,1,0,0,0\n";
+  const snap = snapshotFromCsv(csv);
+  const id = (n: string) => snap.players.find((p) => p.name === n)?.id as string;
+  const subs = [id("S1"), id("S2")];
+
+  it("subs count for nothing when all 5 starters score", () => {
+    const starters = ["A", "B", "C", "D", "E"].map(id);
+    expect(teamFP(snap, starters, subs, 1)).toBe(50);
+  });
+
+  it("Sub 1 replaces a starter who scored 0", () => {
+    const starters = ["A", "B", "C", "D", "Z"].map(id);
+    expect(teamFP(snap, starters, subs, 1)).toBe(44);
+  });
+
+  it("both subs count when two starters score 0, in order", () => {
+    const starters = ["A", "B", "C", "Z", "Z"].map(id);
+    // duplicate zero ids stand in for two absent starters
+    expect(teamFP(snap, starters, subs, 1)).toBe(40);
+  });
+
+  it("a team can hold 5 starters and 2 subs, no more", () => {
+    let state = leagueReducer(createInitialState(), {
+      type: "loaded",
+      result: { snapshot: snap, source: "sheet", error: null },
+      at: 0,
+    });
+    for (const p of snap.players) state = leagueReducer(state, { type: "addPlayer", playerId: p.id });
+    expect(state.userLineup).toHaveLength(5);
+    expect(state.userSubs).toHaveLength(SUB_SIZE);
+    expect(SUB_SIZE).toBe(2);
   });
 });

@@ -26,6 +26,8 @@ export interface FantasyTeam {
   name: string;
   owner: string;
   lineup: string[];
+  /** Alternates, in order. They only score when a starter scores 0 that week. */
+  subs?: string[];
   isUser?: boolean;
 }
 

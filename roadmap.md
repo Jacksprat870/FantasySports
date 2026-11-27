@@ -6,3 +6,4 @@
 - [x] Scoring rules page + quick-view dialog
 - [x] Load players & weekly stats from the league Google Sheet, Refresh Stats button, sample fallback on failure
 - [x] Opponent fantasy teams auto-split from sheet players
+- [x] 2 sub spots that only score when a starter gets 0

@@ -5,6 +5,7 @@ import { fantasyPoints, sumStatLines, ZERO_LINE } from "@/lib/scoring";
 
 export const REQUIRED_COLUMNS = ["player", "team", "week", "pts", "reb", "ast"] as const;
 const LINEUP_SIZE = 5;
+const SUB_SIZE = 2;
 
 export class SheetFormatError extends Error {}
 
@@ -121,7 +122,7 @@ export function snapshotFromCsv(text: string): LeagueSnapshot {
 
 /**
  * Snake-drafts sheet players onto the opponent fantasy teams, best season scorers first,
- * up to 5 each. Teams that get nobody are left out.
+ * 5 starters then 2 subs each. Teams that get nobody are left out.
  */
 export function draftOpponents(snap: Pick<LeagueSnapshot, "players" | "weeks" | "stats">): FantasyTeam[] {
   const seasonFP = (id: string) =>
@@ -129,12 +130,14 @@ export function draftOpponents(snap: Pick<LeagueSnapshot, "players" | "weeks" | 
   const ranked = [...snap.players].sort(
     (a, b) => seasonFP(b.id) - seasonFP(a.id) || a.name.localeCompare(b.name),
   );
-  const teams: FantasyTeam[] = OPPONENT_TEAMS.map((t) => ({ ...t, lineup: [] }));
+  const teams = OPPONENT_TEAMS.map((t) => ({ ...t, lineup: [] as string[], subs: [] as string[] }));
   const n = teams.length;
-  ranked.slice(0, n * LINEUP_SIZE).forEach((p, pick) => {
+  ranked.slice(0, n * (LINEUP_SIZE + SUB_SIZE)).forEach((p, pick) => {
     const round = Math.floor(pick / n);
     const slot = round % 2 === 0 ? pick % n : n - 1 - (pick % n);
-    teams[slot]?.lineup.push(p.id);
+    const team = teams[slot];
+    if (!team) return;
+    (round < LINEUP_SIZE ? team.lineup : team.subs).push(p.id);
   });
   return teams.filter((t) => t.lineup.length > 0);
 }

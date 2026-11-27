@@ -58,7 +58,8 @@ function RulesPage() {
         <SectionTitle title="Lineups" />
         <ul className="space-y-1.5 text-sm">
           <li>• Start any {LINEUP_SIZE} players, no position limits.</li>
-          <li>• Only your starters' stats count toward your team total.</li>
+          <li>• Pick 2 subs too. A sub only scores when one of your starters gets 0 fantasy points that week.</li>
+          <li>• Sub 1 covers the first starter with 0, Sub 2 the next. If every starter scores, subs don't count.</li>
           <li>• Standings rank teams by total fantasy points for the selected week or season.</li>
         </ul>
       </section>
