@@ -75,9 +75,10 @@ export function LeagueProvider({ children }: { children: ReactNode }) {
       period: state.period,
       userLineup: state.userLineup,
       userSubs: state.userSubs,
+      periodLineups: state.periodLineups,
     };
     window.localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
-  }, [state.period, state.userLineup, state.userSubs]);
+  }, [state.period, state.userLineup, state.userSubs, state.periodLineups]);
 
   const snapshot = state.snapshot ?? EMPTY_SNAPSHOT;
   const value = useMemo<LeagueContextValue>(

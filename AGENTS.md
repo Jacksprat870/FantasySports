@@ -34,4 +34,5 @@ use the editor.
 - All league data loads through `loadLeague()` in `src/lib/data-source.ts` (published Google Sheet CSV, fetched in the browser; sample data only on failure); CSV parsing lives in pure `src/lib/sheet.ts`. Why: one entry point for every screen, and the parser stays unit-tested.
 - Scoring math lives only in `src/lib/scoring.ts` and derived league math in `src/lib/league-state.ts` (pure, unit-tested). Why: every screen must show identical numbers.
 - App state (loaded snapshot, period, lineup) lives in `LeagueProvider` mounted in `__root.tsx`, saved to localStorage after mount. Why: edits update all screens instantly and SSR output stays deterministic.
+- Save starter/sub selections by period in the league reducer, migrate the legacy shared roster into each week, and keep Season's own roster and scoring unchanged. Why: weekly edits cannot overwrite another week's or Season's selections.
 - Pages scroll inside `#app-scroll` in `AppShell`; header and bottom nav are non-fixed flex rows and the router resets `#app-scroll` via `scrollToTopSelectors`. Why: iOS in-app browsers misplace `position: fixed` bars while scrolling.

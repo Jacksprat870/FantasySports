@@ -17,6 +17,13 @@ import {
 export const LINEUP_SIZE = 5;
 export const SUB_SIZE = 2;
 
+export interface SavedLineup {
+  starters: string[];
+  subs: string[];
+}
+
+export type PeriodLineups = Partial<Record<string, SavedLineup>>;
+
 export interface LeagueState {
   /** null until the first load finishes. */
   snapshot: LeagueSnapshot | null;
@@ -28,12 +35,14 @@ export interface LeagueState {
   period: Period;
   userLineup: string[];
   userSubs: string[];
+  periodLineups: PeriodLineups;
 }
 
 export interface SavedLeague {
   period?: Period;
   userLineup?: string[];
   userSubs?: string[];
+  periodLineups?: PeriodLineups;
 }
 
 export type LeagueAction =
@@ -61,6 +70,7 @@ export function createInitialState(): LeagueState {
     period: "season",
     userLineup: [],
     userSubs: [],
+    periodLineups: {},
   };
 }
 
@@ -84,6 +94,44 @@ export function activeSubs(snap: LeagueSnapshot | null, lineup: string[], subs: 
 }
 
 export function leagueReducer(state: LeagueState, action: LeagueAction): LeagueState {
+  if (action.type === "setPeriod") {
+    const roster = state.periodLineups[String(action.period)] ??
+      state.periodLineups["season"] ?? { starters: state.userLineup, subs: state.userSubs };
+    return {
+      ...state,
+      period: action.period,
+      userLineup: roster.starters,
+      userSubs: roster.subs,
+      periodLineups: {
+        ...state.periodLineups,
+        [String(state.period)]: { starters: state.userLineup, subs: state.userSubs },
+        [String(action.period)]: roster,
+      },
+    };
+  }
+
+  const next = reduceCurrentLineup(state, action);
+  if (next === state) return state;
+  let periodLineups = action.type === "hydrate"
+    ? { ...action.saved.periodLineups }
+    : { ...state.periodLineups };
+  const current = { starters: next.userLineup, subs: next.userSubs };
+  // Migrate the former shared roster without losing any existing selections.
+  periodLineups["season"] ??= current;
+  if (action.type === "loaded" || action.type === "hydrate") {
+    for (const week of next.snapshot?.weeks ?? []) {
+      periodLineups[String(week)] ??= periodLineups["season"];
+    }
+    const roster = periodLineups[String(next.period)] ?? current;
+    periodLineups[String(next.period)] = roster;
+    return { ...next, userLineup: roster.starters, userSubs: roster.subs, periodLineups };
+  }
+  periodLineups[String(next.period)] = current;
+  return { ...next, periodLineups };
+}
+
+/** Lineup edits operate on the selected period; the outer reducer saves that period only. */
+function reduceCurrentLineup(state: LeagueState, action: LeagueAction): LeagueState {
   switch (action.type) {
     case "loadStart":
       return { ...state, loading: true };
@@ -121,7 +169,7 @@ export function leagueReducer(state: LeagueState, action: LeagueAction): LeagueS
     }
     case "addPlayer": {
       const starters = activeLineup(state.snapshot, state.userLineup);
-      return leagueReducer(state, {
+      return reduceCurrentLineup(state, {
         type: starters.length < LINEUP_SIZE ? "addToLineup" : "addToSubs",
         playerId: action.playerId,
       });

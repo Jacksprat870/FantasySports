@@ -95,6 +95,84 @@ describe("adjusting stats", () => {
   });
 });
 
+describe("independent weekly lineups", () => {
+  const snapshot = snapshotFromCsv(
+    "Player,Team,Week,PTS,REB,AST\n" +
+    [1, 2].flatMap((week) =>
+      ["A", "B", "C", "D", "E", "S1", "S2", "Extra"].map(
+        (name) => `${name},T,${week},${week * 10},0,0`,
+      ),
+    ).join("\n"),
+  );
+  const starters = ["p-a", "p-b", "p-c", "p-d", "p-e"];
+  const subs = ["p-s1", "p-s2"];
+  const legacy = () => leagueReducer(
+    leagueReducer(createInitialState(), {
+      type: "hydrate", saved: { period: 1, userLineup: starters, userSubs: subs },
+    }),
+    { type: "loaded", result: { snapshot, source: "sheet", error: null }, at: 0 },
+  );
+
+  it("removing a Week 2 starter leaves Week 1 and Season unchanged", () => {
+    let state = leagueReducer(legacy(), { type: "setPeriod", period: 2 });
+    state = leagueReducer(state, { type: "removeFromLineup", playerId: "p-a" });
+    expect(state.userLineup).toEqual(["p-b", "p-c", "p-d", "p-e"]);
+    expect(teamFP(snapshot, state.userLineup, state.userSubs, 2)).toBe(80);
+    state = leagueReducer(state, { type: "setPeriod", period: 1 });
+    expect(state.userLineup).toEqual(starters);
+    expect(teamFP(snapshot, state.userLineup, state.userSubs, 1)).toBe(50);
+    state = leagueReducer(state, { type: "setPeriod", period: "season" });
+    expect(state.userLineup).toEqual(starters);
+    expect(teamFP(snapshot, state.userLineup, state.userSubs, "season")).toBe(150);
+  });
+
+  it("starter/sub drag swaps in Week 2 do not change Week 1 subs", () => {
+    let state = leagueReducer(legacy(), { type: "setPeriod", period: 2 });
+    state = leagueReducer(state, { type: "swapPlayers", sourceId: "p-a", targetId: "p-s2" });
+    expect(state.userLineup).toEqual(["p-s2", "p-b", "p-c", "p-d", "p-e"]);
+    expect(state.userSubs).toEqual(["p-s1", "p-a"]);
+    state = leagueReducer(state, { type: "setPeriod", period: 1 });
+    expect(state.userLineup).toEqual(starters);
+    expect(state.userSubs).toEqual(subs);
+    state = leagueReducer(state, { type: "setPeriod", period: 2 });
+    expect(state.userSubs).toEqual(["p-s1", "p-a"]);
+  });
+
+  it("clearing Week 2 stays empty after refresh and saved choices are restored", () => {
+    let state = leagueReducer(legacy(), { type: "setPeriod", period: 2 });
+    state = leagueReducer(state, { type: "clearLineup" });
+    state = leagueReducer(state, { type: "loaded", result: { snapshot, source: "sheet", error: null }, at: 1 });
+    expect(state.userLineup).toEqual([]);
+    const saved = JSON.parse(JSON.stringify({
+      period: state.period, userLineup: state.userLineup,
+      userSubs: state.userSubs, periodLineups: state.periodLineups,
+    }));
+    state = leagueReducer(createInitialState(), { type: "hydrate", saved });
+    state = leagueReducer(state, { type: "loaded", result: { snapshot, source: "sheet", error: null }, at: 2 });
+    expect(state.userLineup).toEqual([]);
+    expect(state.userSubs).toEqual([]);
+    state = leagueReducer(state, { type: "setPeriod", period: 1 });
+    expect(state.userLineup).toEqual(starters);
+    expect(state.userSubs).toEqual(subs);
+  });
+
+  it("new picks and Season edits only update the selected period", () => {
+    let state = leagueReducer(legacy(), { type: "setPeriod", period: 2 });
+    state = leagueReducer(state, { type: "clearLineup" });
+    state = leagueReducer(state, { type: "addPlayer", playerId: "p-extra" });
+    state = leagueReducer(state, { type: "addToSubs", playerId: "p-s2" });
+    state = leagueReducer(state, { type: "setPeriod", period: "season" });
+    state = leagueReducer(state, { type: "clearLineup" });
+    state = leagueReducer(state, { type: "setPeriod", period: 2 });
+    expect(state.userLineup).toEqual(["p-extra"]);
+    expect(state.userSubs).toEqual(["p-s2"]);
+    state = leagueReducer(state, { type: "setPeriod", period: 1 });
+    expect(state.userLineup).toEqual(starters);
+    state = leagueReducer(state, { type: "setPeriod", period: "season" });
+    expect(state.userLineup).toEqual([]);
+  });
+});
+
 describe("standings", () => {
   it("ranks teams by total fantasy points, highest first", () => {
     const snap = createMockSnapshot();
