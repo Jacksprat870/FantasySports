@@ -7,3 +7,4 @@
 - [x] Load players & weekly stats from the league Google Sheet, Refresh Stats button, sample fallback on failure
 - [x] Opponent fantasy teams auto-split from sheet players
 - [x] 2 sub spots that only score when a starter gets 0
+- [x] Drag players to swap lineup spots, with gentle edge auto-scrolling

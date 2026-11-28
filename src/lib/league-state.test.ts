@@ -54,6 +54,23 @@ describe("lineup builder", () => {
     state = leagueReducer(state, { type: "addToLineup", playerId: "p-quane" });
     expect(state.userLineup).toEqual(["p-quane"]);
   });
+
+  it("dragging one starter onto another swaps their positions", () => {
+    let state = loaded("sample");
+    const ids = snapOf(state).players.slice(0, 5).map((p) => p.id);
+    for (const playerId of ids) state = leagueReducer(state, { type: "addToLineup", playerId });
+    state = leagueReducer(state, { type: "swapPlayers", sourceId: ids[0] as string, targetId: ids[4] as string });
+    expect(state.userLineup).toEqual([ids[4], ids[1], ids[2], ids[3], ids[0]]);
+  });
+
+  it("dragging a starter onto a sub swaps their spots", () => {
+    let state = loaded("sample");
+    const ids = snapOf(state).players.slice(0, 7).map((p) => p.id);
+    for (const playerId of ids) state = leagueReducer(state, { type: "addPlayer", playerId });
+    state = leagueReducer(state, { type: "swapPlayers", sourceId: ids[1] as string, targetId: ids[6] as string });
+    expect(state.userLineup).toEqual([ids[0], ids[6], ids[2], ids[3], ids[4]]);
+    expect(state.userSubs).toEqual([ids[5], ids[1]]);
+  });
 });
 
 describe("adjusting stats", () => {

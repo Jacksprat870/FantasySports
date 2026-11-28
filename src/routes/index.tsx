@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Plus, Search, X } from "lucide-react";
+import { Check, GripVertical, Plus, Search, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { LoadingState, SectionTitle } from "@/components/league/app-shell";
@@ -7,6 +7,7 @@ import { PlayerAvatar, StatInline } from "@/components/league/player-bits";
 import { PlayerDrawer } from "@/components/league/player-drawer";
 import { STAT_BG, STAT_TEXT } from "@/components/league/scoring-rules";
 import { Input } from "@/components/ui/input";
+import { useLineupDrag } from "@/hooks/use-lineup-drag";
 import { useLeague } from "@/lib/league-context";
 import {
   LINEUP_SIZE,
@@ -51,6 +52,9 @@ function LineupPage() {
   const [openId, setOpenId] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [pos, setPos] = useState<"All" | Position>("All");
+  const { draggingId, overId, offsetY, dragHandleProps } = useLineupDrag((sourceId, targetId) =>
+    dispatch({ type: "swapPlayers", sourceId, targetId }),
+  );
   const period = state.period;
 
   const pool = useMemo(() => {
@@ -156,12 +160,26 @@ function LineupPage() {
             return (
               <li
                 key={p.id}
-                className="flex animate-pop items-center gap-3 rounded-2xl border bg-card p-3 shadow-card"
+                data-lineup-player={p.id}
+                className={cn(
+                  "flex items-center gap-3 rounded-2xl border bg-card p-3 shadow-card",
+                  draggingId === p.id ? "relative z-50 shadow-pop" : "animate-pop",
+                  overId === p.id && "border-primary ring-2 ring-primary/20",
+                )}
+                style={
+                  draggingId === p.id
+                    ? { transform: `translateY(${offsetY}px) scale(1.02)`, transition: "none" }
+                    : undefined
+                }
               >
                 <button
                   type="button"
+                  {...dragHandleProps(p.id)}
                   onClick={() => setOpenId(p.id)}
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  className={cn(
+                    "flex min-w-0 flex-1 items-center gap-3 text-left",
+                    draggingId === p.id ? "cursor-grabbing" : "cursor-grab",
+                  )}
                 >
                   <PlayerAvatar player={p} />
                   <div className="min-w-0 flex-1">
@@ -169,6 +187,7 @@ function LineupPage() {
                     <StatInline line={statLineFor(snapshot, p.id, period)} />
                   </div>
                   <span className="num text-2xl">{formatFP(playerFP(snapshot, p.id, period))}</span>
+                  <GripVertical aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/50" />
                 </button>
                 <button
                   type="button"
@@ -182,6 +201,9 @@ function LineupPage() {
             );
           })}
         </ol>
+        <p className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
+          <GripVertical className="size-3.5" /> Drag a name onto another player to swap spots.
+        </p>
       </section>
 
       {/* Subs */}
@@ -207,11 +229,28 @@ function LineupPage() {
               );
             const counted = subPts.get(p.id) ?? 0;
             return (
-              <li key={p.id} className="flex animate-pop items-center gap-3 rounded-2xl border bg-card/70 p-3">
+              <li
+                key={p.id}
+                data-lineup-player={p.id}
+                className={cn(
+                  "flex items-center gap-3 rounded-2xl border bg-card/70 p-3",
+                  draggingId === p.id ? "relative z-50 bg-card shadow-pop" : "animate-pop",
+                  overId === p.id && "border-primary ring-2 ring-primary/20",
+                )}
+                style={
+                  draggingId === p.id
+                    ? { transform: `translateY(${offsetY}px) scale(1.02)`, transition: "none" }
+                    : undefined
+                }
+              >
                 <button
                   type="button"
+                  {...dragHandleProps(p.id)}
                   onClick={() => setOpenId(p.id)}
-                  className="flex min-w-0 flex-1 items-center gap-3 text-left"
+                  className={cn(
+                    "flex min-w-0 flex-1 items-center gap-3 text-left",
+                    draggingId === p.id ? "cursor-grabbing" : "cursor-grab",
+                  )}
                 >
                   <PlayerAvatar player={p} />
                   <div className="min-w-0 flex-1">
@@ -231,6 +270,7 @@ function LineupPage() {
                   <span className={cn("num text-2xl", counted === 0 && "text-muted-foreground/50")}>
                     {formatFP(counted)}
                   </span>
+                  <GripVertical aria-hidden="true" className="size-4 shrink-0 text-muted-foreground/50" />
                 </button>
                 <button
                   type="button"

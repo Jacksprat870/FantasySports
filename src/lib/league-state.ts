@@ -45,6 +45,7 @@ export type LeagueAction =
   /** Fills an open starter spot first, then a sub spot. */
   | { type: "addPlayer"; playerId: string }
   | { type: "removeFromLineup"; playerId: string }
+  | { type: "swapPlayers"; sourceId: string; targetId: string }
   | { type: "clearLineup" }
   | { type: "adjustStat"; week: number; playerId: string; key: StatKey; delta: number }
   | { type: "resetSampleStats" }
@@ -131,6 +132,24 @@ export function leagueReducer(state: LeagueState, action: LeagueAction): LeagueS
         userLineup: state.userLineup.filter((id) => id !== action.playerId),
         userSubs: state.userSubs.filter((id) => id !== action.playerId),
       };
+    case "swapPlayers": {
+      if (!state.snapshot || action.sourceId === action.targetId) return state;
+      const starters = activeLineup(state.snapshot, state.userLineup);
+      const subs = activeSubs(state.snapshot, state.userLineup, state.userSubs);
+      const players = [...starters, ...subs];
+      const from = players.indexOf(action.sourceId);
+      const to = players.indexOf(action.targetId);
+      const source = players[from];
+      const target = players[to];
+      if (from < 0 || to < 0 || !source || !target) return state;
+      players[from] = target;
+      players[to] = source;
+      return {
+        ...state,
+        userLineup: players.slice(0, LINEUP_SIZE),
+        userSubs: players.slice(LINEUP_SIZE),
+      };
+    }
     case "clearLineup":
       return { ...state, userLineup: [], userSubs: [] };
     case "adjustStat": {
